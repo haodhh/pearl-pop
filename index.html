@@ -258,12 +258,20 @@ body{
   margin-top:13px;cursor:pointer;text-decoration:underline;font-family:inherit;display:inline-block;
 }
 .end-emoji{font-size:44px;line-height:1;}
+#levelList{
+  max-height:52vh;overflow-y:auto;
+  margin:4px -6px 2px;padding:2px 6px 6px;
+  scrollbar-width:thin;scrollbar-color:var(--aqua) transparent;
+}
+#levelList::-webkit-scrollbar{width:7px;}
+#levelList::-webkit-scrollbar-thumb{background:var(--aqua);border-radius:9px;}
 .level-option{
   display:flex;justify-content:space-between;align-items:center;gap:8px;
   width:100%;background:#fff;border:2px solid #fff;border-radius:14px;
   box-shadow:0 4px 0 var(--cell-shadow);padding:11px 14px;margin-top:9px;
   font-family:inherit;cursor:pointer;text-align:left;
 }
+.level-option:first-child{margin-top:0;}
 .level-option:active{transform:translateY(2px);box-shadow:0 2px 0 var(--cell-shadow);}
 .level-option[disabled]{opacity:.45;cursor:default;}
 .level-option .l-name{font-weight:900;font-size:14px;}
@@ -1455,14 +1463,12 @@ function renderLevelList(){
   const list=$('levelList');
   list.innerHTML='';
   LEVELS.forEach((L,i)=>{
-    const locked=i>max;
     const b=document.createElement('button');
     b.className='level-option';
-    if(locked) b.disabled=true;
     b.innerHTML='<div><div class="l-name">Level '+(i+1)+' · '+L.name+'</div>'
       +'<div class="l-sub">'+L.grid.length+'×'+L.grid[0].length+' board · '+L.slots+' tray seats</div></div>'
-      +'<div class="l-badge">'+(locked?'🔒':(i<max?'✅':'▶️'))+'</div>';
-    if(!locked) b.addEventListener('click',()=>{
+      +'<div class="l-badge">'+(i<max?'✅':'▶️')+'</div>';
+    b.addEventListener('click',()=>{
       $('levelsBackdrop').classList.add('hidden');
       newLevel(i);
     });
@@ -1505,7 +1511,7 @@ if(!localStorage.getItem('pearlpop.seenRules')){
 
 // exposed for automated testing
 window.__pearl={ state:()=>state, newLevel, takeLane, boardCount, checkStuck, findPath, collapseRows,
-  retargetFlights, flights:activeFlights };
+  retargetFlights, flights:activeFlights, renderPeek };
 })();
 </script>
 </body>
