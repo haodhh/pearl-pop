@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#addfe4">
+<title>Pearl Pop — Ocean Puzzle Prototype</title>
+<style>
+:root{
+  --ink:#3d3941;
+  --muted:#8f8790;
+  --cream:#fbf5ef;
+  --paper:#fffdfb;
+  --aqua:#87dce6;
+  --aqua-deep:#19a9bd;
+  --aqua-pale:#d7f3f4;
+  --violet:#9c6ee8;
+  --violet-deep:#7146c2;
+  --coral:#ff6e71;
+  --success:#38b985;
+  --danger:#db4f61;
+  --cell-shadow:#ddd7d2;
+  --line:#f0e9e2;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;}
+body{
+  min-height:100vh;
+  font-family:"Trebuchet MS",Arial,sans-serif;
+  color:var(--ink);
+  background:
+    radial-gradient(circle at 12% 8%,rgba(255,255,255,.74) 0 4px,transparent 5px),
+    radial-gradient(circle at 86% 23%,rgba(255,255,255,.62) 0 7px,transparent 8px),
+    radial-gradient(circle at 70% 82%,rgba(255,255,255,.5) 0 5px,transparent 6px),
+    radial-gradient(circle at 24% 64%,rgba(255,255,255,.55) 0 3px,transparent 4px),
+    linear-gradient(160deg,#ebfaf7 0%,#caefee 52%,#addfe4 100%);
+  background-attachment:fixed;
+}
+.ocean-page{padding:24px 12px 40px;position:relative;}
+
+/* ---- floating background bubbles ---- */
+.ambient-bubble{
+  position:fixed;border-radius:999px;pointer-events:none;z-index:0;
+  border:2px solid rgba(255,255,255,.67);
+  box-shadow:inset 3px 3px 8px rgba(255,255,255,.28);
+}
+.bubble-a{width:28px;height:28px;left:8%;bottom:-40px;animation:rise 15s linear infinite;}
+.bubble-b{width:16px;height:16px;left:80%;bottom:-30px;animation:rise 11s linear 3.5s infinite;}
+.bubble-c{width:42px;height:42px;left:56%;bottom:-64px;animation:rise 19s linear 7s infinite;}
+@keyframes rise{to{transform:translateY(-115vh);}}
+
+/* ---- game card ---- */
+.game-shell{
+  position:relative;z-index:1;
+  max-width:430px;margin:0 auto;
+  background:var(--cream);
+  border:1px solid rgba(255,255,255,.92);
+  border-radius:32px;
+  padding:16px 15px 18px;
+  box-shadow:0 24px 70px rgba(53,111,123,.19),inset 0 1px 0 #fff;
+}
+.game-shell.shaking{animation:shake .4s;}
+@keyframes shake{
+  0%,100%{transform:translateX(0)}
+  20%{transform:translateX(-5px)}
+  40%{transform:translateX(5px)}
+  60%{transform:translateX(-3px)}
+  80%{transform:translateX(2px)}
+}
+
+/* ---- header ---- */
+.top-bar{display:flex;align-items:center;gap:10px;}
+.icon-btn{
+  width:40px;height:40px;flex:0 0 auto;border-radius:12px;
+  background:var(--paper);border:2px solid #fff;
+  box-shadow:0 3px 0 var(--cell-shadow);
+  font-size:18px;color:var(--ink);cursor:pointer;
+  display:grid;place-items:center;font-family:inherit;font-weight:900;
+}
+.icon-btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--cell-shadow);}
+.title-wrap{flex:1;text-align:center;min-width:0;}
+.game-title{font-weight:900;letter-spacing:3px;font-size:19px;}
+.level-label{font-size:12px;color:var(--muted);font-weight:700;margin-top:2px;}
+
+/* ---- board ---- */
+.board-panel{
+  margin-top:13px;background:var(--paper);
+  border:1px solid var(--line);border-radius:18px;
+  padding:8px;box-shadow:inset 0 2px 6px rgba(74,62,68,.05);
+}
+.board{display:grid;gap:3px;user-select:none;-webkit-user-select:none;}
+/* peek row: a sliver of the hidden rows above, so you know the reef continues upward */
+.peek{
+  display:grid;gap:3px;overflow:hidden;align-items:end;
+  margin-bottom:3px;opacity:.68;pointer-events:none;
+  -webkit-mask-image:linear-gradient(to top,#000 38%,transparent);
+  mask-image:linear-gradient(to top,#000 38%,transparent);
+}
+.peek .block{width:92%;aspect-ratio:1;justify-self:center;align-self:end;}
+.peek .placeholder{width:100%;aspect-ratio:1;}
+.bcell{
+  aspect-ratio:1;border-radius:7px;position:relative;
+  background:rgba(25,169,189,.05);
+  display:grid;place-items:center;
+  transition:background .25s;
+}
+.bcell.air{background:var(--aqua-pale);}
+.pearl{
+  width:88%;height:88%;border-radius:50%;
+  display:grid;place-items:center;
+  font-weight:900;color:#fff;
+  background:
+    radial-gradient(circle at 32% 26%,rgba(255,255,255,.85) 0 11%,rgba(255,255,255,0) 40%),
+    var(--c,#b8b0ba);
+  box-shadow:inset 0 -4px 7px rgba(0,0,0,.18),0 2px 3px rgba(74,62,68,.2);
+  text-shadow:
+    0 1px 0 rgba(0,0,0,.4),0 -1px 0 rgba(0,0,0,.4),
+    1px 0 0 rgba(0,0,0,.4),-1px 0 0 rgba(0,0,0,.4),
+    1px 1px 0 rgba(0,0,0,.4),-1px 1px 0 rgba(0,0,0,.4),
+    0 2px 4px rgba(0,0,0,.35);
+}
+
+/* board pieces are square candy blocks (no idle animation) */
+.block{
+  width:92%;height:92%;border-radius:7px;
+  display:grid;place-items:center;
+  font-weight:900;color:#fff;
+  background:var(--c,#b8b0ba);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.38),
+    inset 0 -3px 0 rgba(0,0,0,.18),
+    0 2px 3px rgba(74,62,68,.15);
+}
+.block.ready{
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.38),
+    inset 0 -3px 0 rgba(0,0,0,.18),
+    0 0 0 2px #fff,0 0 9px rgba(25,169,189,.55);
+}
+.block.hidden-block{font-size:.9em;
+  text-shadow:0 1px 0 rgba(0,0,0,.35),0 2px 3px rgba(0,0,0,.3);}
+.block.reveal{animation:flip-in .3s ease-out;}
+@keyframes flip-in{0%{transform:scale(.4) rotate(90deg);}100%{transform:scale(1) rotate(0);}}
+.block.fall{animation:fall-in .22s ease-in;}
+@keyframes fall-in{from{transform:translateY(-115%);}to{transform:translateY(0);}}
+/* frozen blocks with melt counters */
+.block.ice{
+  background:linear-gradient(180deg,#e2f4fc 0%,#b1dcf2 100%);
+  color:#1a7fae;font-size:.82em;
+  text-shadow:0 1px 0 rgba(255,255,255,.65);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.75),
+    inset 0 -3px 0 rgba(26,127,174,.22),
+    0 2px 3px rgba(74,62,68,.15);
+}
+/* mystery pearls in the supply */
+.pearl.mystery{font-size:1em;}
+.pearl.reveal{animation:flip-in .3s ease-out;}
+/* linked pearls */
+.pearl.linked{position:relative;}
+.pearl.linked::after{
+  content:'🔗';position:absolute;right:-5px;top:-6px;font-size:12px;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,.3));
+}
+.supply{position:relative;}
+.link-svg{
+  position:absolute;inset:0;width:100%;height:100%;
+  pointer-events:none;overflow:visible;z-index:0;
+}
+.link-svg line{stroke:#c9a96f;stroke-width:3.5;stroke-linecap:round;opacity:.8;}
+.lane{position:relative;z-index:1;}
+
+/* ---- tray slots ---- */
+.tray{display:flex;justify-content:center;gap:9px;margin-top:14px;}
+.slot{
+  width:52px;height:52px;border-radius:14px;
+  background:#eef6f7;border:2px solid #fff;
+  box-shadow:inset 0 2px 4px rgba(53,111,123,.12);
+  display:grid;place-items:center;
+}
+.slot .pearl{width:44px;height:44px;font-size:15px;}
+.slot .pearl.idle{opacity:.55;animation:none;}
+.slot .pearl.working{animation:pulse .5s ease-in-out infinite;}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+
+/* ---- supply lanes ---- */
+.supply{display:flex;justify-content:center;gap:20px;margin-top:16px;min-height:120px;}
+.lane{display:flex;flex-direction:column;align-items:center;gap:6px;}
+.lane .pearl{box-shadow:inset 0 -4px 7px rgba(0,0,0,.18),0 3px 0 var(--cell-shadow),0 4px 7px rgba(74,62,68,.12);}
+.lane-front{
+  width:52px;height:52px;border:none;padding:0;cursor:pointer;
+  font-family:inherit;font-size:17px;
+  transition:transform .08s;
+}
+.lane-front:active{transform:translateY(2px) scale(.96);}
+.lane-next{width:36px;height:36px;font-size:12px;opacity:.72;}
+.lane-next.far{opacity:.45;}
+.lane-count{font-size:10.5px;font-weight:900;color:var(--muted);}
+
+.status{
+  margin-top:12px;text-align:center;font-size:12.5px;
+  color:var(--muted);font-weight:700;min-height:18px;
+}
+
+/* ---- footer ---- */
+.footer-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;}
+.footer-actions button{
+  background:var(--paper);border:1px solid var(--line);border-radius:12px;
+  padding:9px 2px;font-size:11px;font-weight:900;color:var(--muted);
+  font-family:inherit;cursor:pointer;box-shadow:0 2px 0 var(--cell-shadow);
+}
+.footer-actions button:active{transform:translateY(2px);box-shadow:none;}
+
+/* ---- rolling ball + shatter layer ---- */
+.bead-layer{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:5;}
+.roll-ball{
+  position:absolute;left:0;top:0;border-radius:50%;
+  background:
+    radial-gradient(circle at 32% 26%,rgba(255,255,255,.9) 0 15%,rgba(255,255,255,0) 45%),
+    var(--c);
+  box-shadow:inset 0 -3px 5px rgba(0,0,0,.2),0 2px 4px rgba(74,62,68,.3);
+  will-change:transform;
+}
+.shard{
+  position:absolute;border-radius:3px;background:var(--c);
+  box-shadow:0 1px 2px rgba(0,0,0,.2);
+  animation:shard-fly .4s ease-out forwards;
+}
+@keyframes shard-fly{
+  0%{transform:translate(-50%,-50%) rotate(0);opacity:1;}
+  100%{transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) rotate(var(--rot));opacity:0;}
+}
+
+/* ---- modals ---- */
+.modal-backdrop{
+  position:fixed;inset:0;background:rgba(55,49,58,.56);
+  display:grid;place-items:center;padding:18px;z-index:50;
+}
+.modal-backdrop.hidden{display:none;}
+.modal{
+  background:var(--cream);border-radius:26px;padding:24px 20px 20px;
+  max-width:340px;width:100%;text-align:center;
+  border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 24px 70px rgba(20,40,50,.35);
+}
+.modal .kicker{font-size:11px;font-weight:900;letter-spacing:2px;color:var(--aqua-deep);}
+.modal h2{margin:7px 0 4px;font-size:20px;font-weight:900;}
+.modal p{font-size:13.5px;color:var(--muted);line-height:1.55;font-weight:600;margin:10px 4px;}
+.btn-primary{
+  background:var(--violet);color:#fff;border:none;border-radius:14px;
+  padding:13px 28px;font-weight:900;font-size:15px;font-family:inherit;cursor:pointer;
+  box-shadow:0 6px 0 var(--violet-deep),0 9px 17px rgba(104,64,176,.18);
+  margin-top:8px;
+}
+.btn-primary:active{transform:translateY(3px);box-shadow:0 3px 0 var(--violet-deep);}
+.btn-ghost{
+  background:none;border:none;color:var(--muted);font-weight:700;font-size:12.5px;
+  margin-top:13px;cursor:pointer;text-decoration:underline;font-family:inherit;display:inline-block;
+}
+.end-emoji{font-size:44px;line-height:1;}
+.level-option{
+  display:flex;justify-content:space-between;align-items:center;gap:8px;
+  width:100%;background:#fff;border:2px solid #fff;border-radius:14px;
+  box-shadow:0 4px 0 var(--cell-shadow);padding:11px 14px;margin-top:9px;
+  font-family:inherit;cursor:pointer;text-align:left;
+}
+.level-option:active{transform:translateY(2px);box-shadow:0 2px 0 var(--cell-shadow);}
+.level-option[disabled]{opacity:.45;cursor:default;}
+.level-option .l-name{font-weight:900;font-size:14px;}
+.level-option .l-sub{font-size:11px;color:var(--muted);font-weight:700;margin-top:1px;}
+.level-option .l-badge{font-size:15px;}
+/* settings switches */
+.setting-row{
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+  background:#fff;border-radius:14px;padding:12px 14px;margin-top:10px;text-align:left;
+}
+.setting-row .s-name{font-weight:900;font-size:13.5px;}
+.setting-row .s-sub{font-size:11px;color:var(--muted);font-weight:600;margin-top:2px;}
+.switch{
+  width:46px;height:26px;flex:0 0 auto;border-radius:999px;border:none;cursor:pointer;
+  background:#e5ddd6;position:relative;transition:background .15s;
+}
+.switch::after{
+  content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;
+  border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);
+  transition:left .15s;
+}
+.switch.on{background:var(--success);}
+.switch.on::after{left:23px;}
+.rule-line{display:flex;align-items:center;gap:10px;text-align:left;margin-top:10px;}
+.rule-line .pearl{width:34px;height:34px;flex:0 0 auto;font-size:13px;}
+.rule-line .block{width:34px;height:34px;flex:0 0 auto;font-size:13px;}
+.rule-line p{margin:0;font-size:12.5px;}
+</style>
+</head>
+<body>
+<main class="ocean-page">
+  <div class="ambient-bubble bubble-a"></div>
+  <div class="ambient-bubble bubble-b"></div>
+  <div class="ambient-bubble bubble-c"></div>
+
+  <section class="game-shell" id="shell">
+    <header class="top-bar">
+      <button id="btnLevels" class="icon-btn" aria-label="Choose level">☰</button>
+      <div class="title-wrap">
+        <div class="game-title">PEARL POP</div>
+        <div class="level-label" id="levelLabel">Level 1</div>
+      </div>
+      <button id="btnSettings" class="icon-btn" aria-label="Settings">⚙</button>
+    </header>
+
+    <div class="board-panel">
+      <div id="peek" class="peek" aria-hidden="true"></div>
+      <div id="board" class="board"></div>
+    </div>
+
+    <div class="tray" id="tray"></div>
+    <div class="supply" id="supply"></div>
+
+    <div class="status" id="status" role="status">Tap a numbered pearl below to send it up</div>
+
+    <div class="footer-actions">
+      <button id="btnRules">? Rules</button>
+      <button id="btnLevels2">☰ Levels</button>
+      <button id="btnRestart2">↻ Restart</button>
+    </div>
+    <div class="bead-layer" id="beadLayer"></div>
+  </section>
+
+  <!-- Rules modal -->
+  <div class="modal-backdrop hidden" id="rulesBackdrop">
+    <div class="modal" role="dialog" aria-label="How to play">
+      <div class="kicker">HOW TO PLAY</div>
+      <h2>Pop every pearl</h2>
+      <div class="rule-line">
+        <div class="pearl" style="--c:#38b985">10</div>
+        <p>Tap a numbered pearl in the supply. It moves to the tray and pops <b>10 pearls of its color</b>, one by one.</p>
+      </div>
+      <div class="rule-line">
+        <div class="block ready" style="--c:#ff6e71"></div>
+        <p>Only <b>glowing blocks</b> can be broken — the ones open to the water at the bottom and along cleared paths.</p>
+      </div>
+      <div class="rule-line">
+        <div class="block hidden-block" style="--c:#b8b0ba">?</div>
+        <p><b>Mystery blocks</b> show their color only when the water reaches them.</p>
+      </div>
+      <div class="rule-line">
+        <div class="pearl mystery" style="--c:#9a929c">?</div>
+        <p><b>Mystery pearls</b> in the supply hide their color and number until they reach the front of their lane.</p>
+      </div>
+      <div class="rule-line">
+        <div class="pearl linked" style="--c:#38b985">10</div>
+        <p><b>Linked pearls</b> come as a pair — taking one pulls its partner along too, so you need <b>two free seats</b>.</p>
+      </div>
+      <div class="rule-line">
+        <div class="block ice">12</div>
+        <p><b>Ice blocks</b> are frozen walls. Every pearl popped anywhere melts them by 1 — at 0 they crack open into normal blocks.</p>
+      </div>
+      <p style="margin-top:12px">The tray has limited seats. If every seat is stuck waiting with no matching pearls open — it's <b>OUT OF SPACE</b>.</p>
+      <button class="btn-primary" id="rulesClose">Got it</button>
+    </div>
+  </div>
+
+  <!-- Levels modal -->
+  <div class="modal-backdrop hidden" id="levelsBackdrop">
+    <div class="modal" role="dialog" aria-label="Choose level">
+      <div class="kicker">CHOOSE YOUR REEF</div>
+      <h2>Levels</h2>
+      <div id="levelList"></div>
+      <button class="btn-ghost" id="levelsClose">Close</button>
+    </div>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="modal-backdrop hidden" id="setBackdrop">
+    <div class="modal" role="dialog" aria-label="Settings">
+      <div class="kicker">SETTINGS</div>
+      <h2>Sound</h2>
+      <div class="setting-row">
+        <div>
+          <div class="s-name">Music</div>
+          <div class="s-sub">Calm underwater background loop</div>
+        </div>
+        <button class="switch" id="musicSwitch" aria-label="Toggle music"></button>
+      </div>
+      <div class="setting-row">
+        <div>
+          <div class="s-name">Sound effects</div>
+          <div class="s-sub">Rolls, pops and jingles</div>
+        </div>
+        <button class="switch" id="sfxSwitch" aria-label="Toggle sound effects"></button>
+      </div>
+      <button class="btn-primary" id="setClose">Done</button>
+    </div>
+  </div>
+
+  <!-- End modal -->
+  <div class="modal-backdrop hidden" id="endBackdrop">
+    <div class="modal" role="dialog" aria-label="Result">
+      <div class="end-emoji" id="endEmoji">🐚</div>
+      <div class="kicker" id="endKicker"></div>
+      <h2 id="endTitle"></h2>
+      <p id="endDesc"></p>
+      <button class="btn-primary" id="endPrimary">Next level</button><br>
+      <button class="btn-ghost" id="endSecondary">Replay</button>
+    </div>
+  </div>
+</main>
+
+<script>
+(function(){
+'use strict';
+
+/* ================== config ================== */
+const COLORS={
+  G:'#38b985', C:'#ff6e71', V:'#9c6ee8',
+  A:'#19a9bd', Y:'#ffb547', P:'#f472b6',
+};
+const LS={cur:'pearlpop.cur',max:'pearlpop.max'};
+const $=id=>document.getElementById(id);
+
+/* '.'=empty · UPPERCASE=colors · '?'=mystery block (random level color)
+   lowercase = ice block (see level.ice map: underlying color + melt counter)
+   level knobs:
+     view    = visible rows (default 10); taller grids hide their top rows above the
+               screen — they slide down into view as lower rows get cleared
+     mystery = chance a supply pearl hides itself
+     links   = linked pairs in the supply (always in different lanes)
+   Progression mirrors the reference video: basics → board '?' → tall reefs →
+   supply '?' → links → ice → combined mixes */
+const LEVELS=[
+  {name:'First dive',slots:2,lanes:2,grid:[          // video L1: two color halves
+    'GGGG.CCCC',
+    'GGGG.CCCC',
+    'GGGG.CCCC',
+    'GGGG.CCCC',
+    'GGGG.CCCC',
+  ]},
+  {name:'Duckling pond',slots:4,lanes:3,grid:[       // video L3: pixel-art picture
+    'AAAAAAAAAA',
+    'AAAAYYAAAA',
+    'AAAYYYYAAA',
+    'AAAYYCAAAA',
+    'AAYYYYYAAA',
+    'AYYYYYYYAA',
+    'AYYYYYYYAA',
+    'AAYYYYYAAA',
+    'AAAAAAAAAA',
+  ]},
+  {name:'Scattered shoals',slots:5,lanes:3,grid:[    // video L5: loose clusters, many colors
+    'VV..GG..CC',
+    'V..GGG...C',
+    '..PP...AA.',
+    '.PPP..AAA.',
+    'Y...CC...G',
+    'YY.CCC..GG',
+    '..VV..PP..',
+    '.VVV..PPP.',
+  ]},
+  {name:'Hidden heart',slots:5,lanes:3,grid:[        // video L7: symmetric shell around a '?' core
+    'CCCCGGCCCC',
+    'CC??GG??CC',
+    'CC??YY??CC',
+    'GG?YYYY?GG',
+    'GGYYYYYYGG',
+    'AAYYYYYYAA',
+    'AAAYYYYAAA',
+    'AAAAYYAAAA',
+  ]},
+  {name:'Rising tide',slots:5,lanes:3,view:9,grid:[  // first tall reef: rows hidden above
+    'AAAAAAAAAA',
+    'AAAAAAAAAA',
+    'GGGGGGGGGG',
+    'GGGGGGGGGG',
+    'CCCCCCCCCC',
+    'CCCCCCCCCC',
+    'GGGGAAGGGG',
+    'GGGAAAAGGG',
+    'AAAACCAAAA',
+    'AAACCCCAAA',
+    'CCCCGGCCCC',
+    'CCCGGGGCCC',
+    'GGGGCCGGGG',
+    'AAAAAAAAAA',
+  ]},
+  {name:'Mystery cargo',slots:5,lanes:3,view:9,mystery:0.4,grid:[ // video L11: dense + '?' supply
+    'PPPPPPPPPP',
+    'VVVVVVVVVV',
+    'GGGGGAAAAA',
+    'CCCCCYYYYY',
+    'PPPPPGGGGG',
+    'GGGAAACCCP',
+    'GGGAAACCCP',
+    'GGPAAYCCPP',
+    'VVPPYYYCPP',
+    'VVVPYYYYPP',
+    'VVVAYYGGPP',
+    'CCVAAYGGGA',
+    'CCCAAAGGAA',
+    'CCCVVVGAAA',
+  ]},
+  {name:'Chained pearls',slots:5,lanes:3,view:8,links:2,grid:[ // video L14: diagonals + linked supply
+    'YYYYYYYYYY',
+    'CCCCCCCCCC',
+    'AAAAACCCCC',
+    'YYYYYAAAAA',
+    'CAAAAYYYYY',
+    'CCAAAAYYYY',
+    'CCCAAAAYYY',
+    'CCCCAAAAYY',
+    'YCCCCAAAAY',
+    'YYCCCCAAAA',
+    'YYYCCCCAAA',
+    'YYYYCCCCAA',
+  ]},
+  {name:'Butterfly reef',slots:5,lanes:3,view:9,mystery:0.25,links:1,grid:[ // video L17: picture level
+    'GGGGGVVVVV',
+    'VVVVVGGGGG',
+    'CCCCCCCCCC',
+    'YYYYYYYYYY',
+    'VVVVCCGGGG',
+    'VYVVCCGGYG',
+    'VVVVCCGGGG',
+    'VVYVCCGYGG',
+    'VVVVCCGGGG',
+    '.VVVCCGGG.',
+    '..VVCCGG..',
+    '...VCCG...',
+    '....CC....',
+  ]},
+  {name:'Frozen tide',slots:3,lanes:2,               // video L21: ice tutorial — two melt tiers
+   ice:{c:{color:'C',melt:10}, y:{color:'Y',melt:20}},grid:[
+    'ccccyyyyy',
+    'ccccyyyyy',
+    'CCCCYYYYY',
+    'CCCCYYYYY',
+    'CCCCYYYYY',
+    'CCCCYYYYY',
+  ]},
+  {name:'Glacier maze',slots:5,lanes:3,view:9,mystery:0.3,links:1, // video L24: ice + '?' + mixes
+   ice:{a:{color:'A',melt:14}, v:{color:'V',melt:26}},grid:[
+    'YYYYYPPPPP',
+    'GGGGGCCCCC',
+    'AAAAAVVVVV',
+    'PPPPPGGGGG',
+    'CCCCCAAAAA',
+    'aaaa??vvvv',
+    'aaaa??vvvv',
+    'AAAA??VVVV',
+    'GGGGCCPPPP',
+    'GGGGCCPPPP',
+    'GGYYCCYYPP',
+    'CCYYCCYYAA',
+    'CCYYYYYYAA',
+    'CCCAAAAAAA',
+  ]},
+  {name:'Coral columns',slots:5,lanes:3,view:9,mystery:0.3,grid:[
+    'PPCCAAGGVV',
+    'PPCCAAGGVV',
+    'PPCCAAGGVV',
+    'PPCCAAGGVV',
+    'PPCCAAGGVV',
+    'VVPPCCAAGG',
+    'VVPPCCAAGG',
+    'VVPPCCAAGG',
+    'VVPPCCAAGG',
+    'VVPPCCAAGG',
+    'CCAAGGVVPP',
+    'CCAAGGVVPP',
+    'CCAAGGVVPP',
+    'CCAAGGVVPP',
+    'CCAAGGVVPP',
+  ]},
+  {name:'The long dive',slots:5,lanes:3,view:9,mystery:0.35,links:2,grid:[
+    'GGGGGGGGGG',
+    'PPPPPPPPPP',
+    'AAAAAYYYYY',
+    'CCCCCVVVVV',
+    'VVVAAAYYYP',
+    'VVVAAAYYYP',
+    'GGVAACCYPP',
+    'GGGACCCCPP',
+    'GGGACCCPPP',
+    'YYGAACCPVV',
+    'YYYAAACPVV',
+    'YYYGGGCCVV',
+    'CCCGGGAAVV',
+    'CCCPPPAAAV',
+    'PPCPPYYAAA',
+    'PPPPYYYYAA',
+  ]},
+  {name:'Iceberg',slots:5,lanes:3,view:11,           // deep ice shelf scrolls into view
+   ice:{g:{color:'G',melt:16}, b:{color:'A',melt:28}},grid:[
+    'GGGGGAAAAA',
+    'AAAAAGGGGG',
+    'CCCCCCCCCC',
+    'gggggbbbbb',
+    'gggggbbbbb',
+    'GGGGGAAAAA',
+    'GGGGGAAAAA',
+    'CCCCGGAACC',
+    'CCCGGGGACC',
+    'PPPPGGPPPP',
+    'PPPPPPPPPP',
+    'YYYYPPYYYY',
+    'YYYYYYYYYY',
+    'AAAAYYAAAA',
+  ]},
+  {name:"Neptune's wall",slots:5,lanes:3,view:10,mystery:0.3,grid:[
+    'VVVVVPPPPP',
+    'GGGGGCCCCC',
+    'YYYYYAAAAA',
+    '??????????',
+    '??????????',
+    'VVGGYYCCPP',
+    'VVGGYYCCPP',
+    'AAVVGGYYCC',
+    'AAVVGGYYCC',
+    'PPAAVVGGYY',
+    'PPAAVVGGYY',
+    'CCPPAAVVGG',
+    'CCPPAAVVGG',
+    'YYCCPPAAVV',
+    'YYCCPPAAVV',
+    'GGYYCCPPAA',
+  ]},
+  {name:'The deep freeze',slots:5,lanes:3,view:9,mystery:0.35,links:2,big:true,
+   ice:{g:{color:'G',melt:18}, k:{color:'C',melt:30}},grid:[
+    'PPPPPYYYYY',
+    'AAAAAGGGGG',
+    'CCCCCVVVVV',
+    'YYYYYPPPPP',
+    'GGGGGAAAAA',
+    'VVVVVCCCCC',
+    'gggg??kkkk',
+    'gggg??kkkk',
+    'GGGGAACCCC',
+    'VVVGAAYCCP',
+    'VVVVAYYYPP',
+    'AVVVYYYYPP',
+    'AAVGGYYPPP',
+    'AAAGGGYPPC',
+    'YAAAGGGPCC',
+    'YYYAAGGCCC',
+  ]},
+  {name:'Ocean floor',slots:5,lanes:3,view:10,mystery:0.35,links:2,big:true, // the finale
+   ice:{v:{color:'V',melt:20}, p:{color:'P',melt:36}},grid:[
+    'GGGGGCCCCC',
+    'YYYYYAAAAA',
+    'PPPPPVVVVV',
+    'CCCCCGGGGG',
+    'AAAAAYYYYY',
+    'vvvv??pppp',
+    'vvvv??pppp',
+    'VVVVGGPPPP',
+    'CCAAGGYYPP',
+    'CCAAGGYYPP',
+    'AACCYYGGPP',
+    'AACCYYGGVV',
+    'PPYYCCAAVV',
+    'PPYYCCAAVV',
+    'YYPPAACCGG',
+    'YYPPAACCGG',
+    'GGVVPPYYCC',
+    'GGVVPPYYCC',
+  ]},
+];
+
+let state=null;
+
+/* ================== audio (Web Audio, fully synthesized — music + sfx) ================== */
+const AudioSys=(function(){
+  let ctx=null,musicBus=null,sfxBus=null,musicStarted=false,barIdx=0,noiseBuf=null;
+  const prefs={
+    music: localStorage.getItem('pearlpop.music')!=='0',
+    sfx:   localStorage.getItem('pearlpop.sfx')!=='0',
+  };
+  const MUSIC_VOL=0.32, SFX_VOL=0.85, BAR=4.2;
+  const F=n=>440*Math.pow(2,(n-69)/12); // MIDI note → Hz
+
+  function ensure(){
+    if(!ctx){
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(!AC) return false;
+      ctx=new AC();
+      musicBus=ctx.createGain(); musicBus.gain.value=prefs.music?MUSIC_VOL:0; musicBus.connect(ctx.destination);
+      sfxBus=ctx.createGain(); sfxBus.gain.value=prefs.sfx?SFX_VOL:0; sfxBus.connect(ctx.destination);
+      document.addEventListener('visibilitychange',()=>{
+        if(!ctx) return;
+        if(document.hidden) ctx.suspend(); else ctx.resume();
+      });
+    }
+    if(ctx.state==='suspended') ctx.resume();
+    return true;
+  }
+
+  function getNoise(){
+    if(!noiseBuf){
+      noiseBuf=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
+      const d=noiseBuf.getChannelData(0);
+      for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+    }
+    return noiseBuf;
+  }
+
+  function tone(bus,o){
+    const t0=ctx.currentTime+(o.at||0);
+    const osc=ctx.createOscillator();
+    osc.type=o.type||'sine';
+    osc.frequency.setValueAtTime(o.freq,t0);
+    if(o.freqEnd) osc.frequency.exponentialRampToValueAtTime(o.freqEnd,t0+o.dur);
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(0,t0);
+    g.gain.linearRampToValueAtTime(o.gain,t0+(o.attack||0.004));
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+o.dur);
+    osc.connect(g); g.connect(bus);
+    osc.start(t0); osc.stop(t0+o.dur+0.05);
+  }
+
+  /* generative underwater loop: soft chord pads + pentatonic sparkles + water bed */
+  const CHORDS=[
+    [48,52,55,59], // Cmaj7
+    [45,48,52,55], // Am7
+    [41,45,48,52], // Fmaj7
+    [43,47,50,55], // G
+  ];
+  function pad(midi,dur,at){
+    const t0=ctx.currentTime+at;
+    const osc=ctx.createOscillator();
+    osc.type='triangle'; osc.frequency.value=F(midi);
+    osc.detune.value=Math.random()*6-3;
+    const f=ctx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=650;
+    const g=ctx.createGain();
+    g.gain.setValueAtTime(0,t0);
+    g.gain.linearRampToValueAtTime(0.05,t0+1.2);
+    g.gain.setValueAtTime(0.05,t0+dur-1.0);
+    g.gain.linearRampToValueAtTime(0,t0+dur);
+    osc.connect(f); f.connect(g); g.connect(musicBus);
+    osc.start(t0); osc.stop(t0+dur+0.1);
+  }
+  const SPARKLES=[72,74,76,79,81,84];
+  function scheduleBar(){
+    CHORDS[barIdx%CHORDS.length].forEach(n=>pad(n,BAR+0.8,0.05));
+    const count=Math.random()<0.7?1:2;
+    for(let i=0;i<count;i++){
+      tone(musicBus,{freq:F(SPARKLES[Math.floor(Math.random()*SPARKLES.length)]),
+        dur:1.4,gain:0.05,at:0.3+Math.random()*(BAR-1),attack:0.02});
+    }
+    if(Math.random()<0.5){ // stray ambient bubble
+      tone(musicBus,{freq:220+Math.random()*180,freqEnd:600+Math.random()*500,
+        dur:0.25,gain:0.02,at:Math.random()*BAR});
+    }
+    barIdx++;
+  }
+  function startMusic(){
+    if(musicStarted||!ensure()) return;
+    musicStarted=true;
+    const bed=ctx.createBufferSource(); bed.buffer=getNoise(); bed.loop=true;
+    const f=ctx.createBiquadFilter(); f.type='bandpass'; f.frequency.value=420; f.Q.value=0.8;
+    const lfo=ctx.createOscillator(); lfo.frequency.value=0.13;
+    const lfoAmt=ctx.createGain(); lfoAmt.gain.value=180;
+    lfo.connect(lfoAmt); lfoAmt.connect(f.frequency);
+    const g=ctx.createGain(); g.gain.value=0.06;
+    bed.connect(f); f.connect(g); g.connect(musicBus);
+    bed.start(); lfo.start();
+    scheduleBar();
+    setInterval(scheduleBar,BAR*1000);
+  }
+
+  function sfxOk(){ return prefs.sfx && ensure(); }
+  return {
+    prefs,
+    unlock(){ if(ensure() && prefs.music) startMusic(); },
+    setMusic(on){
+      prefs.music=on; localStorage.setItem('pearlpop.music',on?'1':'0');
+      if(!ensure()) return;
+      musicBus.gain.setTargetAtTime(on?MUSIC_VOL:0,ctx.currentTime,on?0.4:0.15);
+      if(on) startMusic();
+    },
+    setSfx(on){
+      prefs.sfx=on; localStorage.setItem('pearlpop.sfx',on?'1':'0');
+      if(ctx) sfxBus.gain.value=on?SFX_VOL:0;
+    },
+    pop(){ if(!sfxOk())return; tone(sfxBus,{freq:560+Math.random()*220,freqEnd:280,dur:0.09,gain:0.13}); },
+    take(){ if(!sfxOk())return; tone(sfxBus,{freq:330,freqEnd:760,dur:0.13,gain:0.15}); },
+    reveal(){ if(!sfxOk())return; tone(sfxBus,{freq:880,freqEnd:1300,dur:0.16,gain:0.09}); },
+    drop(){ if(!sfxOk())return; tone(sfxBus,{freq:210,freqEnd:90,type:'triangle',dur:0.18,gain:0.2}); },
+    melt(){ if(!sfxOk())return;
+      tone(sfxBus,{freq:1400,freqEnd:500,dur:0.22,gain:0.12});
+      tone(sfxBus,{freq:900,freqEnd:350,dur:0.25,gain:0.1,at:0.05});
+    },
+    win(){ if(!sfxOk())return;
+      [72,76,79,84].forEach((n,i)=>tone(sfxBus,{freq:F(n),type:'triangle',dur:0.5,gain:0.15,at:i*0.12,attack:0.01}));
+      tone(sfxBus,{freq:F(88),dur:0.8,gain:0.1,at:0.5,attack:0.01});
+    },
+    lose(){ if(!sfxOk())return;
+      [64,60,57,53].forEach((n,i)=>tone(sfxBus,{freq:F(n),type:'triangle',dur:0.4,gain:0.13,at:0.05+i*0.2,attack:0.01}));
+    },
+    ui(){ if(!sfxOk())return; tone(sfxBus,{freq:900,freqEnd:640,dur:0.05,gain:0.06}); },
+  };
+})();
+document.addEventListener('pointerdown',()=>AudioSys.unlock(),{once:true});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(b && !b.classList.contains('lane-front')) AudioSys.ui();
+});
+
+/* ================== level setup ================== */
+function newLevel(idx){
+  idx=Math.max(0,Math.min(LEVELS.length-1,idx));
+  const L=LEVELS[idx];
+  const rows=L.grid.length, cols=L.grid[0].length;
+  const iceMap=L.ice||{};
+  const letters=[...new Set(L.grid.join('').replace(/[^A-Z]/g,'').split(''))];
+  const cells=[];
+  for(let r=0;r<rows;r++){
+    const row=[];
+    for(let c=0;c<cols;c++){
+      const ch=L.grid[r][c];
+      if(ch==='.') row.push(null);
+      else if(ch==='?') row.push({color:letters[Math.floor(Math.random()*letters.length)],hidden:true,ice:0,reserved:false});
+      else if(iceMap[ch]) row.push({color:iceMap[ch].color,hidden:false,ice:iceMap[ch].melt,reserved:false});
+      else row.push({color:ch,hidden:false,ice:0,reserved:false});
+    }
+    cells.push(row);
+  }
+  // build the finite supply deck from actual pearl counts
+  const counts={};
+  for(const row of cells) for(const cell of row)
+    if(cell) counts[cell.color]=(counts[cell.color]||0)+1;
+  const chunks=[];
+  for(const col of Object.keys(counts)){
+    let n=counts[col];
+    while(n>0){
+      let size=Math.min(10,n);
+      if(L.big && n>=20 && Math.random()<0.35) size=20;
+      chunks.push({color:col,count:size});
+      n-=size;
+    }
+  }
+  for(let i=chunks.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [chunks[i],chunks[j]]=[chunks[j],chunks[i]];
+  }
+  // supply obstacles: mystery pearls hide themselves
+  if(L.mystery) chunks.forEach(b=>{ if(Math.random()<L.mystery) b.mystery=true; });
+  const lanes=Array.from({length:L.lanes},()=>[]);
+  chunks.forEach((ch,i)=>lanes[i%L.lanes].push(ch));
+  // linked pairs: always across two DIFFERENT lanes, so a pair never shares a column
+  if(L.links && L.lanes>=2){
+    let linkSeq=1;
+    for(let k=0;k<L.links;k++){
+      const laneIdxs=[...lanes.keys()].filter(li=>lanes[li].some(b=>!b.mystery&&!b.linkId));
+      if(laneIdxs.length<2) break;
+      for(let s=laneIdxs.length-1;s>0;s--){ const j=Math.floor(Math.random()*(s+1)); [laneIdxs[s],laneIdxs[j]]=[laneIdxs[j],laneIdxs[s]]; }
+      const pick=li=>{ const arr=lanes[li].filter(b=>!b.mystery&&!b.linkId); return arr[Math.floor(Math.random()*arr.length)]; };
+      const b1=pick(laneIdxs[0]), b2=pick(laneIdxs[1]);
+      b1.linkId=b2.linkId=linkSeq++;
+    }
+  }
+
+  const view=Math.min(rows, L.view||10); // visible rows; taller reefs hide their top rows
+  state={
+    idx, rows, cols, cells, lanes, view, visTop:rows-view,
+    slots:Array(L.slots).fill(null),
+    air:new Set(), ready:new Set(),
+    over:false, cellEls:[], fallAnim:false, inFlight:0,
+  };
+  localStorage.setItem(LS.cur,idx);
+  $('levelLabel').textContent='Level '+(idx+1)+' · '+L.name;
+  buildBoardDOM();
+  buildTrayDOM();
+  computeFrontier();
+  revealFronts(true);
+  renderBoard();
+  renderTray();
+  renderSupply();
+  setStatus('Tap a numbered pearl below to send it up');
+  $('beadLayer').innerHTML='';
+  activeFlights.clear();
+}
+
+/* ================== frontier: water flows in from the bottom edge ================== */
+function computeFrontier(){
+  const {rows,cols,cells}=state;
+  const air=new Set();
+  const q=[];
+  for(let c=0;c<cols;c++) if(!cells[rows-1][c]){ air.add((rows-1)+','+c); q.push([rows-1,c]); }
+  while(q.length){
+    const [r,c]=q.pop();
+    for(const [nr,nc] of nb4(r,c)){
+      const key=nr+','+nc;
+      if(!cells[nr][nc] && !air.has(key)){ air.add(key); q.push([nr,nc]); }
+    }
+  }
+  const ready=new Set();
+  for(let r=state.visTop;r<rows;r++)for(let c=0;c<cols;c++){ // only on-screen rows are reachable
+    const cell=cells[r][c];
+    if(!cell) continue;
+    const open = r===rows-1 || nb4(r,c).some(([nr,nc])=>air.has(nr+','+nc));
+    if(open){
+      if(cell.hidden){ cell.hidden=false; cell.justRevealed=true; AudioSys.reveal(); }
+      if(!(cell.ice>0)) ready.add(r+','+c); // frozen blocks are walls — never attackable
+    }
+  }
+  state.air=air; state.ready=ready;
+}
+function nb4(r,c){
+  const out=[];
+  if(r>0)out.push([r-1,c]);
+  if(r<state.rows-1)out.push([r+1,c]);
+  if(c>0)out.push([r,c-1]);
+  if(c<state.cols-1)out.push([r,c+1]);
+  return out;
+}
+
+/* ================== render ================== */
+/* the DOM board is a window of `view` rows; logical row r maps to DOM row r-visTop.
+   rows above the window (r < visTop) are hidden and slide in as the board collapses */
+function elAt(r,c){
+  const dr=r-state.visTop;
+  return (dr>=0 && dr<state.view) ? state.cellEls[dr][c] : null;
+}
+function buildBoardDOM(){
+  const board=$('board');
+  board.innerHTML='';
+  board.style.gridTemplateColumns='repeat('+state.cols+',1fr)';
+  state.cellEls=[];
+  for(let dr=0;dr<state.view;dr++){
+    const rowEls=[];
+    for(let c=0;c<state.cols;c++){
+      const d=document.createElement('div');
+      d.className='bcell';
+      board.appendChild(d);
+      rowEls.push(d);
+    }
+    state.cellEls.push(rowEls);
+  }
+  updateTrayOffset();
+}
+/* drop the tray one board-cell below the board so the water lane has room to roll through */
+function updateTrayOffset(){
+  if(!state||!state.cellEls.length) return;
+  const cellH=state.cellEls[0][0].getBoundingClientRect().height;
+  $('tray').style.marginTop=Math.round(14+cellH)+'px';
+  if(state.cells&&state.cells.length) renderPeek();
+}
+window.addEventListener('resize',updateTrayOffset);
+function renderBoard(){
+  for(let r=state.visTop;r<state.rows;r++)for(let c=0;c<state.cols;c++){
+    const el=elAt(r,c), cell=state.cells[r][c];
+    el.classList.toggle('air',state.air.has(r+','+c));
+    if(!cell){ el.innerHTML=''; continue; }
+    let block=el.firstElementChild;
+    if(!block){ block=document.createElement('div'); el.appendChild(block); }
+    if(cell.ice>0){
+      block.className='block ice'+(state.fallAnim?' fall':'');
+      block.style.removeProperty('--c');
+      block.textContent=cell.ice;
+    }else{
+      block.className='block'
+        +(cell.hidden?' hidden-block':'')
+        +(state.ready.has(r+','+c)?' ready':'')
+        +(cell.justRevealed?' reveal':'')
+        +(state.fallAnim?' fall':'');
+      block.style.setProperty('--c',cell.hidden?'#b8b0ba':COLORS[cell.color]);
+      block.textContent=cell.hidden?'?':'';
+      cell.justRevealed=false;
+    }
+  }
+  state.fallAnim=false;
+  renderPeek();
+}
+/* show a fading half-row of the hidden rows above the window, when any remain */
+function renderPeek(){
+  const peek=$('peek');
+  const top=state.visTop-1;
+  const hasHidden = top>=0 && state.cells[top] && state.cells[top].some(c=>c);
+  if(!hasHidden){ peek.style.display='none'; peek.innerHTML=''; return; }
+  const cellH=state.cellEls[0][0].getBoundingClientRect().height;
+  peek.style.display='grid';
+  peek.style.gridTemplateColumns='repeat('+state.cols+',1fr)';
+  peek.style.height=(cellH*0.5)+'px';
+  peek.innerHTML='';
+  const row=state.cells[top];
+  for(let c=0;c<state.cols;c++){
+    const cell=row[c];
+    if(!cell){ const ph=document.createElement('div'); ph.className='placeholder'; peek.appendChild(ph); continue; }
+    const b=document.createElement('div');
+    if(cell.ice>0){ b.className='block ice'; b.textContent=cell.ice; }
+    else{
+      b.className='block'+(cell.hidden?' hidden-block':'');
+      b.style.setProperty('--c',cell.hidden?'#b8b0ba':COLORS[cell.color]);
+      b.textContent=cell.hidden?'?':'';
+    }
+    peek.appendChild(b);
+  }
+}
+function buildTrayDOM(){
+  const tray=$('tray');
+  tray.innerHTML='';
+  for(let i=0;i<state.slots.length;i++){
+    const s=document.createElement('div');
+    s.className='slot';
+    tray.appendChild(s);
+  }
+}
+function renderTray(){
+  const tray=$('tray');
+  for(let i=0;i<state.slots.length;i++){
+    const el=tray.children[i], s=state.slots[i];
+    if(!s){ el.innerHTML=''; continue; }
+    let ball=el.firstElementChild;
+    if(!ball){ ball=document.createElement('div'); el.appendChild(ball); }
+    ball.className='pearl '+(s.idle?'idle':'working');
+    ball.style.setProperty('--c',COLORS[s.color]);
+    ball.textContent=s.count;
+  }
+}
+function renderSupply(){
+  const sup=$('supply');
+  sup.innerHTML='';
+  const linkEls={}; // linkId → rendered elements, for drawing the ropes
+  // a linked pair is unlocked only when BOTH pearls sit at their lane fronts
+  state.lanes.forEach((lane,i)=>{
+    const laneEl=document.createElement('div');
+    laneEl.className='lane';
+    lane.slice(0,4).forEach((ball,j)=>{
+      let el;
+      if(j===0){
+        el=document.createElement('button');
+        el.className='pearl lane-front';
+        el.addEventListener('click',()=>takeLane(i));
+      }else{
+        el=document.createElement('div');
+        el.className='pearl lane-next'+(j>1?' far':'');
+      }
+      if(ball.mystery){
+        el.classList.add('mystery');
+        el.style.setProperty('--c','#9a929c');
+        el.textContent='?';
+      }else{
+        el.style.setProperty('--c',COLORS[ball.color]);
+        el.textContent=ball.count;
+        if(ball.justRevealed){ el.classList.add('reveal'); ball.justRevealed=false; }
+      }
+      if(ball.linkId){
+        el.classList.add('linked');
+        (linkEls[ball.linkId]=linkEls[ball.linkId]||[]).push(el);
+      }
+      laneEl.appendChild(el);
+    });
+    if(lane.length>4){
+      const more=document.createElement('div');
+      more.className='lane-count';
+      more.textContent='+'+(lane.length-4)+' more';
+      laneEl.appendChild(more);
+    }
+    sup.appendChild(laneEl);
+  });
+  // rope lines between linked pearls that are both visible
+  const pairs=Object.values(linkEls).filter(a=>a.length>=2);
+  if(pairs.length){
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('class','link-svg');
+    const supRect=sup.getBoundingClientRect();
+    for(const [a,b] of pairs){
+      const ra=a.getBoundingClientRect(), rb=b.getBoundingClientRect();
+      const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('x1',ra.left+ra.width/2-supRect.left);
+      line.setAttribute('y1',ra.top+ra.height/2-supRect.top);
+      line.setAttribute('x2',rb.left+rb.width/2-supRect.left);
+      line.setAttribute('y2',rb.top+rb.height/2-supRect.top);
+      svg.appendChild(line);
+    }
+    sup.insertBefore(svg,sup.firstChild);
+  }
+}
+
+let statusTimeout=null;
+function setStatus(msg,revert){
+  $('status').textContent=msg;
+  if(statusTimeout) clearTimeout(statusTimeout);
+  if(revert) statusTimeout=setTimeout(()=>{
+    $('status').textContent='Tap a numbered pearl below to send it up';
+  },2200);
+}
+
+/* ================== taking pearls from the supply ================== */
+function bumpShell(msg){
+  const shell=$('shell');
+  shell.classList.remove('shaking'); void shell.offsetWidth; shell.classList.add('shaking');
+  setStatus(msg,true);
+}
+/* mystery pearls uncover themselves when they reach the front of their lane */
+function revealFronts(silent){
+  for(const lane of state.lanes){
+    if(lane[0] && lane[0].mystery){
+      lane[0].mystery=false;
+      lane[0].justRevealed=true;
+      if(!silent) AudioSys.reveal();
+    }
+  }
+}
+function seatBall(idx,ball){
+  state.slots[idx]={color:ball.color,count:ball.count,idle:false,timer:null};
+  tryWork(idx);
+}
+function takeLane(i){
+  if(!state||state.over) return;
+  const lane=state.lanes[i];
+  if(!lane.length) return;
+  const front=lane[0];
+  const freeSeats=[];
+  state.slots.forEach((s,ix)=>{ if(!s) freeSeats.push(ix); });
+  if(front.linkId){
+    if(freeSeats.length<2){ bumpShell('Linked pearls need two free seats'); return; }
+    // locate the partner before removing anything — it may sit deep in any lane
+    let pl=-1,pi=-1;
+    outer:
+    for(let li=0;li<state.lanes.length;li++){
+      const arr=state.lanes[li];
+      for(let bi=0;bi<arr.length;bi++){
+        if(arr[bi].linkId===front.linkId && arr[bi]!==front){ pl=li; pi=bi; break outer; }
+      }
+    }
+    lane.shift();
+    let partner=null;
+    if(pl>=0){
+      if(pl===i && pi>0) pi--;   // front's removal shifted its own lane
+      partner=state.lanes[pl].splice(pi,1)[0];
+    }
+    seatBall(freeSeats[0],front);
+    if(partner) seatBall(freeSeats[1],partner);
+  }else{
+    if(!freeSeats.length){ bumpShell('Tray is full — wait for a seat to open'); return; }
+    lane.shift();
+    seatBall(freeSeats[0],front);
+  }
+  revealFronts();
+  AudioSys.take();
+  renderSupply();
+  renderTray();
+  checkStuck();
+}
+
+/* ================== the work loop: pipelined — many balls roll at once ================== */
+const LAUNCH_GAP=75; // ms between consecutive launches from one tray seat
+function tryWork(idx){
+  attemptLaunch(idx);
+}
+function attemptLaunch(idx){
+  const s=state.slots[idx];
+  if(!s||state.over) return;
+  if(s.timer){ clearTimeout(s.timer); s.timer=null; }
+  if(s.count<=0) return;
+  const target=findTarget(s.color,idx);
+  if(!target){
+    s.idle=true;
+    renderTray();
+    return;
+  }
+  s.idle=false;
+  const [r,c]=target;
+  const cellRef=state.cells[r][c];
+  cellRef.reserved=true;
+  const gen=state;         // remember which level this flight belongs to
+  s.count--;               // the ball leaves the seat right now
+  state.inFlight++;
+  rollBall(idx,r,c,cellRef,()=>onLand(gen,cellRef));
+  if(s.count<=0){          // seat is spent — free it immediately, flights finish on their own
+    state.slots[idx]=null;
+    renderTray();
+    return;
+  }
+  renderTray();
+  s.timer=setTimeout(()=>{ s.timer=null; attemptLaunch(idx); },LAUNCH_GAP);
+}
+function onLand(gen,cellRef){
+  if(state!==gen) return;  // the level was reset while the ball was rolling
+  state.inFlight--;
+  if(state.over) return;
+  // the board may have slid down while the ball was rolling — find the cell's current spot
+  let pos=null;
+  for(let r=0;r<state.rows&&!pos;r++)
+    for(let c=0;c<state.cols;c++)
+      if(state.cells[r][c]===cellRef){ pos=[r,c]; break; }
+  if(pos) popPearl(pos[0],pos[1]);
+  const dropped=collapseRows();
+  if(dropped){ state.fallAnim=true; AudioSys.drop(); }
+  computeFrontier();
+  renderBoard();
+  if(dropped) retargetFlights(); // bend in-flight balls toward their targets' new spots
+  if(boardCount()===0){ win(); return; }
+  kickIdle();
+  checkStuck();
+}
+/* when a full row is cleared, everything above slides down one row (like the video) */
+function collapseRows(){
+  let total=0, changed=true;
+  while(changed){
+    changed=false;
+    for(let r=state.rows-1;r>=0;r--){
+      if(state.cells[r].some(cell=>cell)) continue;                         // row not empty
+      if(!state.cells.slice(0,r).some(row=>row.some(cell=>cell))) continue; // nothing above to drop
+      state.cells.splice(r,1);
+      state.cells.unshift(Array(state.cols).fill(null));
+      total++; changed=true;
+      break;
+    }
+  }
+  return total;
+}
+function findTarget(color,slotIdx){
+  const approxC=(slotIdx+0.5)/state.slots.length*state.cols;
+  let best=null,bestScore=1e9;
+  for(const key of state.ready){
+    const [r,c]=key.split(',').map(Number);
+    const cell=state.cells[r][c];
+    if(!cell||cell.reserved||cell.color!==color) continue;
+    const score=(state.rows-1-r)*3+Math.abs(c-approxC);
+    if(score<bestScore){ bestScore=score; best=[r,c]; }
+  }
+  return best;
+}
+function popPearl(r,c){
+  const cell=state.cells[r][c];
+  if(cell) shatter(r,c,COLORS[cell.color]);
+  const el=elAt(r,c); if(el) el.innerHTML='';
+  state.cells[r][c]=null;
+  AudioSys.pop();
+  tickIce();
+}
+/* every pearl popped anywhere melts all ice counters by 1 */
+function tickIce(){
+  let melted=false;
+  for(const row of state.cells)for(const cell of row){
+    if(cell&&cell.ice>0){
+      cell.ice--;
+      if(cell.ice===0){ cell.justRevealed=true; melted=true; }
+    }
+  }
+  if(melted) AudioSys.melt();
+}
+/* burst of color shards where a block breaks */
+function shatter(r,c,color){
+  const el=elAt(r,c); if(!el) return;
+  const layer=$('beadLayer');
+  const layerRect=layer.getBoundingClientRect();
+  const rect=el.getBoundingClientRect();
+  const cx=rect.left+rect.width/2-layerRect.left;
+  const cy=rect.top+rect.height/2-layerRect.top;
+  for(let i=0;i<8;i++){
+    const s=document.createElement('div');
+    s.className='shard';
+    s.style.setProperty('--c',color);
+    const ang=Math.random()*Math.PI*2, d=14+Math.random()*24;
+    s.style.setProperty('--dx',Math.cos(ang)*d+'px');
+    s.style.setProperty('--dy',(Math.sin(ang)*d-10)+'px');
+    s.style.setProperty('--rot',(Math.random()*260-130)+'deg');
+    const sz=4+Math.random()*7;
+    s.style.width=sz+'px'; s.style.height=sz+'px';
+    s.style.left=cx+'px'; s.style.top=cy+'px';
+    layer.appendChild(s);
+    setTimeout(()=>{ if(s.parentNode) layer.removeChild(s); },430);
+  }
+}
+function kickIdle(){
+  state.slots.forEach((s,i)=>{
+    if(s && !s.timer && s.count>0) attemptLaunch(i);
+  });
+}
+function boardCount(){
+  let n=0;
+  for(const row of state.cells) for(const cell of row) if(cell) n++;
+  return n;
+}
+
+/* ---- rolling ball: finds a maze path through open water to the target ---- */
+function cellCenter(r,c){
+  const layerRect=$('beadLayer').getBoundingClientRect();
+  if(r>=state.rows){ // virtual open-water row just below the board (bottom visible DOM row)
+    const rect=state.cellEls[state.view-1][c].getBoundingClientRect();
+    return {x:rect.left+rect.width/2-layerRect.left,
+            y:rect.top+rect.height*1.5-layerRect.top};
+  }
+  const el=elAt(r,c)||state.cellEls[state.view-1][c]; // clamp off-screen refs to bottom
+  const rect=el.getBoundingClientRect();
+  return {x:rect.left+rect.width/2-layerRect.left,
+          y:rect.top+rect.height/2-layerRect.top};
+}
+/* BFS through water cells (plus the open row under the board) to a cell next to the target */
+function findPath(tr,tc){
+  const {rows,cols,air}=state;
+  const prev=new Map(); const q=[];
+  for(let c=0;c<cols;c++){ const k=rows+','+c; prev.set(k,null); q.push(k); }
+  let found=null, qi=0;
+  while(qi<q.length){
+    const cur=q[qi++];
+    const [r,c]=cur.split(',').map(Number);
+    if(Math.abs(r-tr)+Math.abs(c-tc)===1){ found=cur; break; }
+    for(const [nr,nc] of [[r-1,c],[r+1,c],[r,c-1],[r,c+1]]){
+      if(nc<0||nc>=cols||nr<0||nr>rows) continue;
+      const key=nr+','+nc;
+      if(prev.has(key)) continue;
+      if(nr===rows || air.has(key)){ prev.set(key,cur); q.push(key); }
+    }
+  }
+  if(!found) return null;
+  const path=[];
+  let cur=found;
+  while(cur){ path.unshift(cur.split(',').map(Number)); cur=prev.get(cur); }
+  return path;
+}
+const activeFlights=new Set(); // visible rolling balls, retargetable when the board slides
+function rollBall(slotIdx,r,c,cellRef,cb){
+  const layer=$('beadLayer');
+  const layerRect=layer.getBoundingClientRect();
+  const slotRect=$('tray').children[slotIdx].getBoundingClientRect();
+  const start={x:slotRect.left+slotRect.width/2-layerRect.left,
+               y:slotRect.top+slotRect.height/2-layerRect.top};
+  const path=findPath(r,c);
+  const pts=[start];
+  // rise straight up from the seat into the water lane, then travel sideways along the grid —
+  // never rolling across the other tray seats
+  pts.push({x:start.x, y:cellCenter(state.rows,0).y});
+  if(path) for(const [pr,pc] of path) pts.push(cellCenter(pr,pc));
+  pts.push(cellCenter(r,c));
+  const SPEED=0.45; // px per ms — constant speed along the whole path
+  if(document.hidden){ // rAF is paused in hidden tabs — keep real timing, skip visuals
+    let total=0;
+    for(let i=0;i<pts.length-1;i++) total+=Math.hypot(pts[i+1].x-pts[i].x,pts[i+1].y-pts[i].y);
+    setTimeout(cb,total/SPEED);
+    return;
+  }
+  const cellEl=elAt(r,c)||state.cellEls[state.view-1][c]; // map absolute row → visible window row
+  const cellRect=cellEl.getBoundingClientRect();
+  const size=cellRect.width*0.85;
+  const ball=document.createElement('div');
+  ball.className='roll-ball';
+  ball.style.width=size+'px'; ball.style.height=size+'px';
+  const color=state.slots[slotIdx]?COLORS[state.slots[slotIdx].color]:'#fff';
+  ball.style.setProperty('--c',color);
+  ball.style.transform='translate('+(start.x-size/2)+'px,'+(start.y-size/2)+'px)';
+  layer.appendChild(ball);
+  const flight={pts,cellRef,tr:r,tc:c,seg:0,segPos:0,angle:0,size};
+  activeFlights.add(flight);
+  let last=performance.now();
+  const segLen=i=>Math.hypot(pts[i+1].x-pts[i].x, pts[i+1].y-pts[i].y);
+  function step(now){
+    let dist=SPEED*(now-last); last=now;
+    while(dist>0 && flight.seg<pts.length-1){
+      const L=segLen(flight.seg), remain=L-flight.segPos;
+      const d=Math.min(dist,remain);
+      flight.segPos+=d; dist-=d; flight.angle+=d/(size/2); // spin matches distance rolled
+      if(flight.segPos>=L-0.01){ flight.seg++; flight.segPos=0; }
+    }
+    if(flight.seg>=pts.length-1){
+      activeFlights.delete(flight);
+      if(ball.parentNode===layer) layer.removeChild(ball);
+      cb();
+      return;
+    }
+    if(!ball.parentNode){ activeFlights.delete(flight); return; } // level reset mid-roll
+    const a=pts[flight.seg], b=pts[flight.seg+1];
+    const L=segLen(flight.seg)||1, t=Math.min(1,flight.segPos/L);
+    const x=a.x+(b.x-a.x)*t, y=a.y+(b.y-a.y)*t;
+    ball.style.transform='translate('+(x-size/2)+'px,'+(y-size/2)+'px) rotate('+flight.angle+'rad)';
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+/* after the board slides down, bend every remaining flight toward its target's new position */
+function retargetFlights(){
+  if(!activeFlights.size) return;
+  const a=state.cellEls[0][0].getBoundingClientRect();
+  const b=state.rows>1 ? state.cellEls[1][0].getBoundingClientRect() : null;
+  const pitch=b ? b.top-a.top : a.height+3; // pixel distance between adjacent rows
+  const laneY=cellCenter(state.rows,0).y;
+  for(const f of activeFlights){
+    let nr=-1,nc=-1;
+    outer:
+    for(let r2=0;r2<state.rows;r2++)for(let c2=0;c2<state.cols;c2++)
+      if(state.cells[r2][c2]===f.cellRef){ nr=r2; nc=c2; break outer; }
+    if(nr<0) continue;              // target gone (shouldn't happen — it stays reserved)
+    const delta=nr-f.tr;
+    if(!delta) continue;
+    const dy=delta*pitch;
+    for(let i=f.seg+1;i<f.pts.length;i++){
+      if(f.pts[i].y<laneY-2) f.pts[i].y+=dy; // only waypoints inside the board slide
+    }
+    f.tr=nr; f.tc=nc;
+  }
+}
+
+/* ================== win / lose ================== */
+function checkStuck(){
+  if(state.over) return;
+  if(state.inFlight>0) return;
+  if(state.slots.some(s=>s&&s.timer)) return;
+  const occupied=state.slots.filter(s=>s);
+  if(occupied.some(s=>!s.idle)) return;
+  if(boardCount()===0) return;
+  const full=state.slots.every(s=>s);
+  const supplyEmpty=state.lanes.every(l=>l.length===0);
+  if(full) lose('OUT OF SPACE','Every tray seat is stuck — no open pearls match their colors.');
+  else if(supplyEmpty) lose('OUT OF PEARLS','The supply ran dry before the reef was cleared.');
+}
+function win(){
+  state.over=true;
+  AudioSys.win();
+  const max=+localStorage.getItem(LS.max)||0;
+  if(state.idx+1>max) localStorage.setItem(LS.max,state.idx+1);
+  setStatus('🎉 Reef cleared!');
+  const last=state.idx===LEVELS.length-1;
+  setTimeout(()=>{
+    $('endEmoji').textContent='🐚';
+    $('endKicker').textContent=last?'ALL REEFS CLEARED!':'REEF CLEARED';
+    $('endTitle').textContent=last?'You emptied the ocean!':'Beautiful diving!';
+    $('endDesc').textContent=last
+      ?'That was the final reef in this prototype. Thanks for playing!'
+      :'Every pearl popped. The next reef is waiting.';
+    $('endPrimary').textContent=last?'Play again':'Next level';
+    $('endBackdrop').classList.remove('hidden');
+  },600);
+}
+function lose(title,desc){
+  state.over=true;
+  AudioSys.lose();
+  setStatus('💦 '+title);
+  setTimeout(()=>{
+    $('endEmoji').textContent='🐙';
+    $('endKicker').textContent='SO CLOSE';
+    $('endTitle').textContent=title;
+    $('endDesc').textContent=desc+' Try a different order of colors!';
+    $('endPrimary').textContent='Retry';
+    $('endBackdrop').classList.remove('hidden');
+  },700);
+}
+$('endPrimary').addEventListener('click',()=>{
+  $('endBackdrop').classList.add('hidden');
+  const last=state.idx===LEVELS.length-1;
+  if(state.over&&boardCount()===0&&!last) newLevel(state.idx+1);
+  else if(state.over&&boardCount()===0&&last) newLevel(0);
+  else newLevel(state.idx);
+});
+$('endSecondary').addEventListener('click',()=>{
+  $('endBackdrop').classList.add('hidden');
+  newLevel(state.idx);
+});
+
+/* ================== menus ================== */
+function renderLevelList(){
+  const max=+localStorage.getItem(LS.max)||0;
+  const list=$('levelList');
+  list.innerHTML='';
+  LEVELS.forEach((L,i)=>{
+    const locked=i>max;
+    const b=document.createElement('button');
+    b.className='level-option';
+    if(locked) b.disabled=true;
+    b.innerHTML='<div><div class="l-name">Level '+(i+1)+' · '+L.name+'</div>'
+      +'<div class="l-sub">'+L.grid.length+'×'+L.grid[0].length+' board · '+L.slots+' tray seats</div></div>'
+      +'<div class="l-badge">'+(locked?'🔒':(i<max?'✅':'▶️'))+'</div>';
+    if(!locked) b.addEventListener('click',()=>{
+      $('levelsBackdrop').classList.add('hidden');
+      newLevel(i);
+    });
+    list.appendChild(b);
+  });
+}
+function openLevels(){ renderLevelList(); $('levelsBackdrop').classList.remove('hidden'); }
+$('btnLevels').addEventListener('click',openLevels);
+$('btnLevels2').addEventListener('click',openLevels);
+$('levelsClose').addEventListener('click',()=>$('levelsBackdrop').classList.add('hidden'));
+$('btnRules').addEventListener('click',()=>$('rulesBackdrop').classList.remove('hidden'));
+$('rulesClose').addEventListener('click',()=>$('rulesBackdrop').classList.add('hidden'));
+$('btnRestart2').addEventListener('click',()=>newLevel(state.idx));
+
+/* settings: music & sfx switches */
+function renderSoundSwitches(){
+  $('musicSwitch').classList.toggle('on',AudioSys.prefs.music);
+  $('sfxSwitch').classList.toggle('on',AudioSys.prefs.sfx);
+}
+$('btnSettings').addEventListener('click',()=>{
+  renderSoundSwitches();
+  $('setBackdrop').classList.remove('hidden');
+});
+$('musicSwitch').addEventListener('click',()=>{
+  AudioSys.setMusic(!AudioSys.prefs.music);
+  renderSoundSwitches();
+});
+$('sfxSwitch').addEventListener('click',()=>{
+  AudioSys.setSfx(!AudioSys.prefs.sfx);
+  renderSoundSwitches();
+});
+$('setClose').addEventListener('click',()=>$('setBackdrop').classList.add('hidden'));
+
+/* ================== boot ================== */
+newLevel(+localStorage.getItem(LS.cur)||0);
+if(!localStorage.getItem('pearlpop.seenRules')){
+  $('rulesBackdrop').classList.remove('hidden');
+  localStorage.setItem('pearlpop.seenRules','1');
+}
+
+// exposed for automated testing
+window.__pearl={ state:()=>state, newLevel, takeLane, boardCount, checkStuck, findPath, collapseRows,
+  retargetFlights, flights:activeFlights };
+})();
+</script>
+</body>
+</html>
