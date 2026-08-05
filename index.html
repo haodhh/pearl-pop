@@ -88,7 +88,7 @@ body{
   border:1px solid var(--line);border-radius:18px;
   padding:8px;box-shadow:inset 0 2px 6px rgba(74,62,68,.05);
 }
-.board{display:grid;gap:3px;user-select:none;-webkit-user-select:none;}
+.board{display:grid;gap:3px;user-select:none;-webkit-user-select:none;overflow:hidden;border-radius:8px;}
 /* peek row: a sliver of the hidden rows above, so you know the reef continues upward */
 .peek{
   display:grid;gap:3px;overflow:hidden;align-items:end;
@@ -141,8 +141,7 @@ body{
   text-shadow:0 1px 0 rgba(0,0,0,.35),0 2px 3px rgba(0,0,0,.3);}
 .block.reveal{animation:flip-in .3s ease-out;}
 @keyframes flip-in{0%{transform:scale(.4) rotate(90deg);}100%{transform:scale(1) rotate(0);}}
-.block.fall{animation:fall-in .22s ease-in;}
-@keyframes fall-in{from{transform:translateY(-115%);}to{transform:translateY(0);}}
+/* board fall is driven by JS (accumulated offset + rAF) for smooth multi-row collapses */
 /* frozen blocks with melt counters */
 .block.ice{
   background:linear-gradient(180deg,#e2f4fc 0%,#b1dcf2 100%);
@@ -872,7 +871,7 @@ function newLevel(idx){
     idx, rows, cols, cells, lanes, view, visTop:rows-view,
     slots:Array(L.slots).fill(null),
     air:new Set(), ready:new Set(),
-    over:false, cellEls:[], fallAnim:false, inFlight:0,
+    over:false, cellEls:[], fallOffset:0, fallRAF:null, inFlight:0,
   };
   localStorage.setItem(LS.cur,idx);
   $('levelLabel').textContent='Level '+(idx+1)+' · '+L.name;
@@ -962,21 +961,20 @@ function renderBoard(){
     let block=el.firstElementChild;
     if(!block){ block=document.createElement('div'); el.appendChild(block); }
     if(cell.ice>0){
-      block.className='block ice'+(state.fallAnim?' fall':'');
+      block.className='block ice';
       block.style.removeProperty('--c');
       block.textContent=cell.ice;
     }else{
       block.className='block'
         +(cell.hidden?' hidden-block':'')
         +(state.ready.has(r+','+c)?' ready':'')
-        +(cell.justRevealed?' reveal':'')
-        +(state.fallAnim?' fall':'');
+        +(cell.justRevealed?' reveal':'');
       block.style.setProperty('--c',cell.hidden?'#b8b0ba':COLORS[cell.color]);
       block.textContent=cell.hidden?'?':'';
       cell.justRevealed=false;
     }
   }
-  state.fallAnim=false;
+  if(state.fallOffset>0.5) applyFallTransform(); // keep freshly-built blocks lifted mid-fall
   renderPeek();
 }
 /* show a fading half-row of the hidden rows above the window, when any remain */
@@ -1195,7 +1193,7 @@ function onLand(gen,cellRef){
       if(state.cells[r][c]===cellRef){ pos=[r,c]; break; }
   if(pos) popPearl(pos[0],pos[1]);
   const dropped=collapseRows();
-  if(dropped){ state.fallAnim=true; AudioSys.drop(); }
+  if(dropped) bumpFall(dropped);
   computeFrontier();
   renderBoard();
   if(dropped) retargetFlights(); // bend in-flight balls toward their targets' new spots
@@ -1218,6 +1216,41 @@ function collapseRows(){
     }
   }
   return total;
+}
+/* ---- smooth board fall: one accumulated offset eased toward rest by a single rAF ---- */
+let lastDropAt=0;
+function pitchPx(){
+  const a=state.cellEls[0][0].getBoundingClientRect();
+  if(state.view<2) return a.height+3;
+  const b=state.cellEls[1][0].getBoundingClientRect();
+  return (b.top-a.top)||(a.height+3);
+}
+function applyFallTransform(){
+  const on=state.fallOffset>0.5;
+  const t='translateY('+(-state.fallOffset)+'px)';
+  for(const rowEls of state.cellEls)
+    for(const el of rowEls){
+      const b=el.firstElementChild;
+      if(b) b.style.transform = on ? t : '';
+    }
+}
+/* a new collapse just adds to the offset; the running tween keeps going from where it is,
+   so many rows clearing at once never restart or jitter the animation */
+function bumpFall(dropped){
+  const now=performance.now();
+  if(now-lastDropAt>90){ AudioSys.drop(); lastDropAt=now; }
+  if(document.hidden){ state.fallOffset=0; return; }
+  state.fallOffset += dropped*pitchPx();
+  if(state.fallRAF) return; // tween already running — it will absorb the new offset
+  let last=now;
+  const tick=t=>{
+    const dt=Math.min(t-last,64); last=t;
+    state.fallOffset *= Math.exp(-dt/55); // ease to rest in ~0.2s
+    if(state.fallOffset<0.5){ state.fallOffset=0; applyFallTransform(); state.fallRAF=null; return; }
+    applyFallTransform();
+    state.fallRAF=requestAnimationFrame(tick);
+  };
+  state.fallRAF=requestAnimationFrame(tick);
 }
 function findTarget(color,slotIdx){
   const approxC=(slotIdx+0.5)/state.slots.length*state.cols;
@@ -1511,7 +1544,7 @@ if(!localStorage.getItem('pearlpop.seenRules')){
 
 // exposed for automated testing
 window.__pearl={ state:()=>state, newLevel, takeLane, boardCount, checkStuck, findPath, collapseRows,
-  retargetFlights, flights:activeFlights, renderPeek };
+  retargetFlights, flights:activeFlights, renderPeek, bumpFall, applyFallTransform, pitchPx };
 })();
 </script>
 </body>
