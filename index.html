@@ -1537,7 +1537,7 @@ $('setClose').addEventListener('click',()=>$('setBackdrop').classList.add('hidde
 
 /* ================== boot ================== */
 newLevel(+localStorage.getItem(LS.cur)||0);
-if(!localStorage.getItem('pearlpop.seenRules')){
+if(!localStorage.getItem('pearlpop.seenRules')){   // show the how-to-play rules only on the first open
   $('rulesBackdrop').classList.remove('hidden');
   localStorage.setItem('pearlpop.seenRules','1');
 }
